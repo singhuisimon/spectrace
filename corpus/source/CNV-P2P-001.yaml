@@ -1,0 +1,96 @@
+object:
+  id: CNV-P2P-001
+  type: Conversion
+  title: Open Purchase Order Conversion
+  process_area: Procure-to-Pay / Purchasing
+  format: paragraph
+  overview: >
+    At cutover, purchase orders that are still open in the legacy purchasing
+    system must be loaded into the new ERP system so that goods receipts and
+    invoices can continue to be posted against them. This conversion extracts,
+    transforms and loads those open purchase orders.
+
+requirements:
+  - id: REQ-CNV001-01
+    priority: Must
+    text: >
+      Only purchase order items with an open quantity greater than zero at
+      the cutover date shall be converted.
+  - id: REQ-CNV001-02
+    priority: Must
+    text: >
+      A converted purchase order item shall carry the open quantity only, not
+      the quantity originally ordered.
+  - id: REQ-CNV001-03
+    priority: Must
+    text: >
+      The legacy purchase order number shall be stored in a reference field
+      on the new purchase order header so that users can search by it.
+  - id: REQ-CNV001-04
+    priority: Must
+    text: >
+      Legacy supplier and material numbers shall be translated using the
+      mapping tables. A purchase order with an unmapped value shall be written
+      to an error file and shall not be loaded.
+  - id: REQ-CNV001-05
+    priority: Should
+    text: >
+      A purchase order in a foreign currency shall keep its original currency
+      and unit price, with no revaluation during conversion.
+  - id: REQ-CNV001-06
+    priority: Must
+    text: >
+      A reconciliation report shall compare the number and total open value
+      of purchase orders per purchasing group between the legacy extract and
+      the loaded data.
+
+scenarios:
+  - id: TS-CNV001-01
+    title: Selection and quantities
+    cases:
+      - id: TC-CNV001-01
+        title: Fully delivered purchase order is not converted
+        covers: [REQ-CNV001-01]
+        steps:
+          - action: Include in the legacy extract a purchase order whose items are all fully delivered, then run the conversion.
+            expected: The purchase order is not created in the new system and is listed as excluded in the load log.
+      - id: TC-CNV001-02
+        title: Partially delivered purchase order is converted with open quantity
+        covers: [REQ-CNV001-01, REQ-CNV001-02]
+        cites: [REQ-CNV001-02]   # implicit link to REQ-01 (which TC-01 also covers explicitly)
+        steps:
+          - action: Include in the legacy extract a purchase order for 100 units of which 60 have been delivered, then run the conversion.
+            expected: The purchase order is created in the new system with an item quantity of 40.
+      - id: TC-CNV001-03
+        title: Converted purchase order can be found by its legacy number
+        covers: [REQ-CNV001-03]
+        cites: []            # implicit link
+        steps:
+          - action: Search for purchase orders in the new system using the legacy purchase order number from the extract.
+            expected: The converted purchase order is returned and its header shows the legacy number in the reference field.
+
+  - id: TS-CNV001-02
+    title: Mapping and reconciliation
+    cases:
+      - id: TC-CNV001-04
+        title: Purchase order with an unmapped supplier
+        covers: [REQ-CNV001-04]
+        inconsistent_with:
+          - requirement: REQ-CNV001-04
+            detail: Spec states an unmapped purchase order is not loaded; the test expects it to be loaded with a placeholder supplier.
+        steps:
+          - action: Include in the legacy extract a purchase order whose supplier number has no entry in the mapping table, then run the conversion.
+            expected: The purchase order is loaded with the placeholder supplier and is flagged for correction in the load log.
+      - id: TC-CNV001-05
+        title: Reconciliation report matches the legacy extract
+        covers: [REQ-CNV001-06]
+        steps:
+          - action: Run the reconciliation report after the conversion has completed.
+            expected: For every purchasing group, the number of purchase orders and the total open value match between the legacy extract and the loaded data.
+      - id: TC-CNV001-06
+        title: Converted purchase order keeps its approval status
+        covers: []
+        cites: [REQ-CNV001-07]   # orphan test: REQ-07 does not exist
+        steps:
+          - action: Display a converted purchase order that was fully approved in the legacy system.
+            expected: The purchase order is shown as released and no new approval work item is created.

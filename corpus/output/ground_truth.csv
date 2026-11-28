@@ -1,8 +1,20 @@
 defect_type,object_id,requirement_id,test_case_id,detail
+uncovered_requirement,CNV-P2P-001,REQ-CNV001-05,,No test case covers this requirement
+implicit_link,CNV-P2P-001,REQ-CNV001-01,TC-CNV001-02,Test covers the requirement but does not cite its ID
+implicit_link,CNV-P2P-001,REQ-CNV001-03,TC-CNV001-03,Test covers the requirement but does not cite its ID
+inconsistency,CNV-P2P-001,REQ-CNV001-04,TC-CNV001-04,Spec states an unmapped purchase order is not loaded; the test expects it to be loaded with a placeholder supplier.
+orphan_test,CNV-P2P-001,REQ-CNV001-07,TC-CNV001-06,Test cites a requirement ID that does not exist
 uncovered_requirement,ENH-P2P-001,REQ-ENH001-04,,No test case covers this requirement
 inconsistency,ENH-P2P-001,REQ-ENH001-02,TC-ENH001-02,Spec states a 5% price tolerance; the test step states 10%.
 implicit_link,ENH-P2P-001,REQ-ENH001-05,TC-ENH001-04,Test covers the requirement but does not cite its ID
 orphan_test,ENH-P2P-001,REQ-ENH001-09,TC-ENH001-06,Test cites a requirement ID that does not exist
+uncovered_requirement,FRM-P2P-001,REQ-FRM001-06,,No test case covers this requirement
+implicit_link,FRM-P2P-001,REQ-FRM001-03,TC-FRM001-02,Test covers the requirement but does not cite its ID
+orphan_test,FRM-P2P-001,REQ-FRM001-10,TC-FRM001-05,Test cites a requirement ID that does not exist
+uncovered_requirement,INT-P2P-001,REQ-INT001-06,,No test case covers this requirement
+uncovered_requirement,INT-P2P-001,REQ-INT001-08,,No test case covers this requirement
+inconsistency,INT-P2P-001,REQ-INT001-01,TC-INT001-01,Spec states the daily run is at 02:00; the test step states 04:00.
+implicit_link,INT-P2P-001,REQ-INT001-05,TC-INT001-05,Test covers the requirement but does not cite its ID
 uncovered_requirement,WF-P2P-001,REQ-WF001-06,,No test case covers this requirement
 implicit_link,WF-P2P-001,REQ-WF001-04,TC-WF001-04,Test covers the requirement but does not cite its ID
 inconsistency,WF-P2P-001,REQ-WF001-05,TC-WF001-05,Spec states escalation after 3 working days; the test step states 5.

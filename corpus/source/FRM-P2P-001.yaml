@@ -1,0 +1,87 @@
+object:
+  id: FRM-P2P-001
+  type: Form
+  title: Purchase Order Print Form
+  process_area: Procure-to-Pay / Purchasing
+  format: table
+  overview: >
+    When a purchase order is released it is issued to the supplier as a
+    printed or emailed document. This form defines the layout and content of
+    that document and how it is sent.
+
+requirements:
+  - id: REQ-FRM001-01
+    priority: Must
+    text: >
+      The form header shall show the legal name, address and registration
+      number of the ordering company, taken from the company code data.
+  - id: REQ-FRM001-02
+    priority: Must
+    text: >
+      Each item line shall show the item number, material description,
+      quantity, unit of measure, unit price and line total.
+  - id: REQ-FRM001-03
+    priority: Must
+    text: >
+      The form footer shall show the total net value, the tax amount and the
+      gross value in the purchase order currency.
+  - id: REQ-FRM001-04
+    priority: Should
+    text: >
+      Where an item has a delivery address that differs from the header
+      delivery address, the item delivery address shall be printed under that
+      item.
+  - id: REQ-FRM001-05
+    priority: Should
+    text: >
+      For a supplier flagged for email output, the form shall be sent as a
+      PDF attachment to the supplier's purchasing email address when the
+      purchase order is released.
+  - id: REQ-FRM001-06
+    priority: Should
+    text: >
+      A changed purchase order shall be printed with the words Change Order
+      and the version number in the form title.
+
+scenarios:
+  - id: TS-FRM001-01
+    title: Form content
+    cases:
+      - id: TC-FRM001-01
+        title: Header shows the ordering company details
+        covers: [REQ-FRM001-01]
+        steps:
+          - action: Release a purchase order and display the print preview.
+            expected: The header shows the legal name, address and registration number maintained for the company code.
+      - id: TC-FRM001-02
+        title: Item lines and totals are correct
+        covers: [REQ-FRM001-02, REQ-FRM001-03]
+        cites: [REQ-FRM001-02]   # implicit link to REQ-03
+        steps:
+          - action: Release a purchase order with two items in SGD and display the print preview.
+            expected: Each item line shows item number, description, quantity, unit, unit price and line total.
+          - action: Check the footer of the print preview.
+            expected: The footer shows the net value, tax amount and gross value in SGD, and the net value equals the sum of the line totals.
+      - id: TC-FRM001-03
+        title: Item-level delivery address is printed
+        covers: [REQ-FRM001-04]
+        steps:
+          - action: Release a purchase order where the second item has a different delivery address and display the print preview.
+            expected: The second item shows its own delivery address under the item line and the first item shows none.
+
+  - id: TS-FRM001-02
+    title: Output
+    cases:
+      - id: TC-FRM001-04
+        title: Form is emailed to a supplier flagged for email output
+        covers: [REQ-FRM001-05]
+        steps:
+          - action: Release a purchase order for a supplier flagged for email output.
+            expected: An email with the purchase order as a PDF attachment is sent to the supplier's purchasing email address.
+      - id: TC-FRM001-05
+        title: Form is printed in the supplier's language
+        covers: []
+        cites: [REQ-FRM001-10]   # orphan test: REQ-10 does not exist
+        steps:
+          - action: Release a purchase order for a supplier whose communication language is not English and display the print preview.
+            expected: The form labels are printed in the supplier's communication language.

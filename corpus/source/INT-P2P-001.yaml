@@ -1,0 +1,110 @@
+object:
+  id: INT-P2P-001
+  type: Interface
+  title: Supplier Master Inbound Interface
+  process_area: Procure-to-Pay / Supplier Master Data
+  format: table
+  overview: >
+    Supplier master data is maintained in an external supplier registration
+    portal. The portal sends a file of new and changed suppliers to the ERP
+    system every day. This interface validates each record and creates or
+    updates the corresponding supplier in the ERP system.
+
+requirements:
+  - id: REQ-INT001-01
+    priority: Must
+    text: >
+      The interface shall process the inbound supplier file once per day at
+      02:00 and create a supplier record for each supplier ID that does not
+      yet exist.
+  - id: REQ-INT001-02
+    priority: Must
+    text: >
+      Where the supplier ID already exists, the interface shall update the
+      existing supplier and change only the fields supplied in the file.
+  - id: REQ-INT001-03
+    priority: Must
+    text: >
+      A record that is missing a mandatory field (name, country, tax
+      registration number or payment terms) shall be rejected and written to
+      the error log with the name of the missing field.
+  - id: REQ-INT001-04
+    priority: Must
+    text: >
+      A record whose bank country and bank key combination does not exist in
+      the bank directory shall be rejected and written to the error log.
+  - id: REQ-INT001-05
+    priority: Should
+    text: >
+      A record whose tax registration number already belongs to a different
+      supplier shall be held for manual review and shall not be posted.
+  - id: REQ-INT001-06
+    priority: Should
+    text: >
+      After each run, the interface shall send a summary email to the master
+      data team with the number of records created, updated and rejected.
+  - id: REQ-INT001-07
+    priority: Must
+    text: >
+      A file that fails structural validation (missing header row or wrong
+      number of columns) shall be rejected in full and no records from it
+      shall be posted.
+  - id: REQ-INT001-08
+    priority: Should
+    text: >
+      When the interface changes the bank details of an existing supplier,
+      the supplier shall be blocked for payment until Accounts Payable
+      confirms the change.
+
+scenarios:
+  - id: TS-INT001-01
+    title: Create and update suppliers
+    cases:
+      - id: TC-INT001-01
+        title: New supplier is created from the daily file
+        covers: [REQ-INT001-01]
+        inconsistent_with:
+          - requirement: REQ-INT001-01
+            detail: Spec states the daily run is at 02:00; the test step states 04:00.
+        steps:
+          - action: Place a file containing one supplier with a new supplier ID in the inbound folder.
+            expected: The file is present in the inbound folder.
+          - action: Wait for the scheduled run at 04:00 and display the supplier.
+            expected: The supplier exists with the name, country, tax registration number and payment terms from the file.
+      - id: TC-INT001-02
+        title: Existing supplier is updated with supplied fields only
+        covers: [REQ-INT001-02]
+        steps:
+          - action: Place a file containing an existing supplier ID with a new payment terms value and no other fields.
+            expected: The file is present in the inbound folder.
+          - action: Run the interface and display the supplier.
+            expected: Payment terms are updated and all other fields are unchanged.
+
+  - id: TS-INT001-02
+    title: Record and file validation
+    cases:
+      - id: TC-INT001-03
+        title: Record with a missing mandatory field is rejected
+        covers: [REQ-INT001-03]
+        steps:
+          - action: Run the interface with a file containing a supplier that has no tax registration number.
+            expected: The supplier is not created and the error log shows the record with the field name Tax Registration Number.
+      - id: TC-INT001-04
+        title: Record with invalid bank details is rejected
+        covers: [REQ-INT001-04]
+        steps:
+          - action: Run the interface with a file containing a supplier whose bank key does not exist for the bank country.
+            expected: The supplier is not created and the error log shows the record with an invalid bank details message.
+      - id: TC-INT001-05
+        title: Duplicate tax registration number is held for review
+        covers: [REQ-INT001-05]
+        cites: []            # implicit link
+        steps:
+          - action: Run the interface with a file containing a new supplier ID that uses the tax registration number of an existing supplier.
+            expected: The supplier is not created and the record appears in the manual review queue.
+      - id: TC-INT001-06
+        title: Malformed file is rejected in full
+        covers: [REQ-INT001-07]
+        steps:
+          - action: Run the interface with a file that has one valid record and one record with too few columns.
+            expected: The whole file is rejected, no supplier is created or updated, and the error log shows a file structure error.
