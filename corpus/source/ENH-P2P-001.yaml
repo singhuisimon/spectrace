@@ -1,0 +1,118 @@
+# One file per RICEFW object. The generator turns this into:
+#   corpus/output/specs/FS_<id>.docx   (functional specification)
+#   corpus/output/tests/TS_<id>.xlsx   (test script)
+#   rows in corpus/output/ground_truth.csv
+#
+# How defects are planted (the generator derives the ground truth from these):
+#   covers            = what the test case REALLY verifies (the truth)
+#   cites             = what the test script document SAYS it verifies.
+#                       Leave it out and it defaults to `covers`.
+#   uncovered req     -> a requirement that no case lists under `covers`
+#   implicit link     -> a requirement in `covers` but missing from `cites`
+#   orphan test       -> an ID in `cites` that is not a real requirement
+#   inconsistency     -> declared with `inconsistent_with`
+
+object:
+  id: ENH-P2P-001
+  type: Enhancement
+  title: Three-Way Match Tolerance Check
+  process_area: Procure-to-Pay / Invoice Verification
+  format: table          # requirements are rendered as a table in the spec
+  overview: >
+    During supplier invoice posting, the standard system compares the invoice
+    against the purchase order and the goods receipt (three-way match). This
+    enhancement applies company-specific tolerance limits and blocks invoices
+    for payment when a variance exceeds those limits.
+
+requirements:
+  - id: REQ-ENH001-01
+    priority: Must
+    text: >
+      The system shall compare the invoice price per unit against the purchase
+      order price for every invoice item at the time of posting.
+  - id: REQ-ENH001-02
+    priority: Must
+    text: >
+      The system shall block the invoice for payment when the price variance
+      on an item exceeds 5% of the purchase order item value.
+  - id: REQ-ENH001-03
+    priority: Must
+    text: >
+      The system shall block the invoice for payment when the invoiced
+      quantity exceeds the quantity recorded in the goods receipt.
+  - id: REQ-ENH001-04
+    priority: Should
+    text: >
+      The system shall record the blocking reason (price or quantity) on the
+      invoice item and display it in the blocked invoice list.
+  - id: REQ-ENH001-05
+    priority: Should
+    text: >
+      Variances at or below an absolute limit of SGD 50 per item shall be
+      posted without a payment block, regardless of the percentage variance.
+  - id: REQ-ENH001-06
+    priority: Must
+    text: >
+      A user with the Accounts Payable Supervisor role shall be able to
+      release a blocked invoice, and the release shall be logged with the
+      user ID and timestamp.
+
+scenarios:
+  - id: TS-ENH001-01
+    title: Price variance handling
+    cases:
+      - id: TC-ENH001-01
+        title: Invoice within price tolerance posts without block
+        covers: [REQ-ENH001-01, REQ-ENH001-02]
+        steps:
+          - action: Create a purchase order for 100 units at SGD 20.00 and post the goods receipt for 100 units.
+            expected: Purchase order and goods receipt are posted.
+          - action: Post a supplier invoice for 100 units at SGD 20.60 per unit.
+            expected: Invoice is posted and is free for payment (variance is 3%).
+      - id: TC-ENH001-02
+        title: Invoice above price tolerance is blocked
+        covers: [REQ-ENH001-02]
+        inconsistent_with:
+          - requirement: REQ-ENH001-02
+            detail: Spec states a 5% price tolerance; the test step states 10%.
+        steps:
+          - action: Create a purchase order for 100 units at SGD 20.00 and post the goods receipt for 100 units.
+            expected: Purchase order and goods receipt are posted.
+          - action: Post a supplier invoice for 100 units at SGD 22.40 per unit.
+            expected: Invoice is posted with a payment block because the price variance exceeds 10%.
+      - id: TC-ENH001-04
+        title: Small-value variance posts free for payment
+        covers: [REQ-ENH001-05]
+        cites: []            # implicit link: covers REQ-05 but cites no ID
+        steps:
+          - action: Create a purchase order for 2 units at SGD 100.00 and post the goods receipt for 2 units.
+            expected: Purchase order and goods receipt are posted.
+          - action: Post a supplier invoice for 2 units at SGD 120.00 per unit.
+            expected: Invoice is posted without a payment block because the variance per item is within the SGD 50 absolute limit.
+
+  - id: TS-ENH001-02
+    title: Quantity variance and release
+    cases:
+      - id: TC-ENH001-03
+        title: Invoice quantity above goods receipt quantity is blocked
+        covers: [REQ-ENH001-03]
+        steps:
+          - action: Create a purchase order for 100 units and post a goods receipt for 80 units.
+            expected: Goods receipt for 80 units is posted.
+          - action: Post a supplier invoice for 100 units.
+            expected: Invoice is posted with a payment block for quantity variance.
+      - id: TC-ENH001-05
+        title: Supervisor releases a blocked invoice
+        covers: [REQ-ENH001-06]
+        steps:
+          - action: Log on as a user with the Accounts Payable Supervisor role and open the blocked invoice list.
+            expected: The blocked invoice from TC-ENH001-03 is listed.
+          - action: Select the invoice and release it.
+            expected: The payment block is removed and the release is logged with user ID and timestamp.
+      - id: TC-ENH001-06
+        title: Tolerance limits differ by company code
+        covers: []
+        cites: [REQ-ENH001-09]   # orphan test: REQ-09 does not exist
+        steps:
+          - action: Post an invoice with a 4% price variance in a second company code that has a 3% tolerance.
+            expected: Invoice is posted with a payment block.

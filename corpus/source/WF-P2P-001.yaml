@@ -1,0 +1,99 @@
+object:
+  id: WF-P2P-001
+  type: Workflow
+  title: Purchase Requisition Release Workflow
+  process_area: Procure-to-Pay / Purchasing
+  format: paragraph      # requirements are rendered as numbered paragraphs
+  overview: >
+    Purchase requisitions must be approved before they can be converted into
+    purchase orders. This workflow routes each requisition to the correct
+    approvers based on its total value and handles rejection and escalation.
+
+requirements:
+  - id: REQ-WF001-01
+    priority: Must
+    text: >
+      A purchase requisition with a total value below SGD 5,000 shall be
+      released automatically without approval.
+  - id: REQ-WF001-02
+    priority: Must
+    text: >
+      A purchase requisition with a total value from SGD 5,000 to SGD 50,000
+      shall be routed to the cost centre manager for approval.
+  - id: REQ-WF001-03
+    priority: Must
+    text: >
+      A purchase requisition with a total value above SGD 50,000 shall require
+      a second approval by the Finance Controller after the cost centre
+      manager has approved.
+  - id: REQ-WF001-04
+    priority: Must
+    text: >
+      An approver who rejects a purchase requisition shall enter a rejection
+      reason, and the requester shall be notified by email.
+  - id: REQ-WF001-05
+    priority: Should
+    text: >
+      If an approval work item is not actioned within 3 working days, it shall
+      be escalated to the approver's nominated substitute.
+  - id: REQ-WF001-06
+    priority: Should
+    text: >
+      Changing the value of a purchase requisition after release shall reset
+      its release status and restart the workflow.
+
+scenarios:
+  - id: TS-WF001-01
+    title: Value-based routing
+    cases:
+      - id: TC-WF001-01
+        title: Low-value requisition is released automatically
+        covers: [REQ-WF001-01]
+        steps:
+          - action: Create a purchase requisition with a total value of SGD 1,200.
+            expected: The requisition is saved with status Released and no work item is created.
+      - id: TC-WF001-02
+        title: Mid-value requisition goes to the cost centre manager
+        covers: [REQ-WF001-02]
+        steps:
+          - action: Create a purchase requisition with a total value of SGD 18,000.
+            expected: A work item appears in the cost centre manager's inbox.
+          - action: Log on as the cost centre manager and approve the work item.
+            expected: The requisition status changes to Released.
+      - id: TC-WF001-03
+        title: High-value requisition needs two approvals
+        covers: [REQ-WF001-03]
+        steps:
+          - action: Create a purchase requisition with a total value of SGD 75,000 and approve it as the cost centre manager.
+            expected: A second work item appears in the Finance Controller's inbox and the requisition is not yet released.
+          - action: Log on as the Finance Controller and approve the work item.
+            expected: The requisition status changes to Released.
+
+  - id: TS-WF001-02
+    title: Rejection and escalation
+    cases:
+      - id: TC-WF001-04
+        title: Approver rejects a requisition
+        covers: [REQ-WF001-04]
+        cites: []            # implicit link
+        steps:
+          - action: Create a purchase requisition with a total value of SGD 9,000, then reject the work item as the cost centre manager without entering a reason.
+            expected: The system does not allow the rejection until a reason is entered.
+          - action: Enter a rejection reason and confirm.
+            expected: The requisition status changes to Rejected and the requester receives an email notification.
+      - id: TC-WF001-05
+        title: Overdue work item is escalated
+        covers: [REQ-WF001-05]
+        inconsistent_with:
+          - requirement: REQ-WF001-05
+            detail: Spec states escalation after 3 working days; the test step states 5.
+        steps:
+          - action: Create a purchase requisition with a total value of SGD 12,000 and leave the work item unactioned.
+            expected: After 5 working days the work item is forwarded to the approver's substitute.
+      - id: TC-WF001-06
+        title: Approval during planned leave
+        covers: []
+        cites: [REQ-WF001-08]    # orphan test: REQ-08 does not exist
+        steps:
+          - action: Set the cost centre manager as absent and create a purchase requisition with a total value of SGD 7,000.
+            expected: The work item is delivered directly to the substitute's inbox.

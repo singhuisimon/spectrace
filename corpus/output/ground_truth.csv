@@ -1,0 +1,9 @@
+defect_type,object_id,requirement_id,test_case_id,detail
+uncovered_requirement,ENH-P2P-001,REQ-ENH001-04,,No test case covers this requirement
+inconsistency,ENH-P2P-001,REQ-ENH001-02,TC-ENH001-02,Spec states a 5% price tolerance; the test step states 10%.
+implicit_link,ENH-P2P-001,REQ-ENH001-05,TC-ENH001-04,Test covers the requirement but does not cite its ID
+orphan_test,ENH-P2P-001,REQ-ENH001-09,TC-ENH001-06,Test cites a requirement ID that does not exist
+uncovered_requirement,WF-P2P-001,REQ-WF001-06,,No test case covers this requirement
+implicit_link,WF-P2P-001,REQ-WF001-04,TC-WF001-04,Test covers the requirement but does not cite its ID
+inconsistency,WF-P2P-001,REQ-WF001-05,TC-WF001-05,Spec states escalation after 3 working days; the test step states 5.
+orphan_test,WF-P2P-001,REQ-WF001-08,TC-WF001-06,Test cites a requirement ID that does not exist

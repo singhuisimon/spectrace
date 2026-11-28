@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+python-docx
+openpyxl
+pyyaml
+pytest
+ruff
+
+# Add these when you reach the phase that needs them (large downloads):
+# sentence-transformers   # Phase 3: semantic matching
+# anthropic               # Phase 5: LLM test-case generation
+# python-dotenv           # Phase 5: API key in .env
