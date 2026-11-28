@@ -26,10 +26,11 @@ def build_id_links(session: Session) -> int:
 
 
 def detect_gaps(session: Session) -> int:
-    """Record three kinds of gap from the ID links."""
+    """Record three kinds of gap from the trace links (ID links, plus semantic links if any)."""
     requirements = session.exec(select(Requirement)).all()
     requirement_ids = {r.id for r in requirements}
     linked_requirements = set(session.exec(select(TraceLink.requirement_id)).all())
+    linked_cases = set(session.exec(select(TraceLink.test_case_id)).all())
     count = 0
 
     # 1. A requirement that no test case links to.
@@ -37,7 +38,7 @@ def detect_gaps(session: Session) -> int:
         if req.id not in linked_requirements:
             session.add(GapRecord(
                 gap_type="uncovered_requirement", object_id=req.object_id,
-                requirement_id=req.id, detail="No test case cites this requirement",
+                requirement_id=req.id, detail="No test case is linked to this requirement",
             ))
             count += 1
 
@@ -52,12 +53,12 @@ def detect_gaps(session: Session) -> int:
                     detail="Cites a requirement ID that is not in any specification",
                 ))
                 count += 1
-        # 3. A test case that cites nothing. Not a defect by itself: it is the
-        #    candidate list that semantic matching will work on in Phase 3.
-        if not cited:
+        # 3. A test case that cites nothing and has no trace link of any kind.
+        #    Not a defect by itself: nothing connects it to a requirement yet.
+        if not cited and case.id not in linked_cases:
             session.add(GapRecord(
                 gap_type="unlinked_test", object_id=case.object_id,
-                test_case_id=case.id, detail="Cites no requirement ID",
+                test_case_id=case.id, detail="Cites no requirement ID and has no trace link",
             ))
             count += 1
 
