@@ -11,10 +11,11 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from backend.app.db import DB_PATH, REPO_ROOT, reset_database
 from backend.app.models import (
+    GapRecord,
     Requirement,
     RicefwObject,
     RunInfo,
@@ -88,7 +89,9 @@ def run(
             from backend.app.trace.semantic_link import build_semantic_links
             counts["semantic_links"] = build_semantic_links(session, threshold, strategy)
             counts["inconsistencies"] = detect_inconsistencies(session, rule)
-        counts["gap_records"] = detect_gaps(session)
+        detect_gaps(session)
+        # Every gap record of every type, so the number matches the dashboard.
+        counts["gap_records"] = len(session.exec(select(GapRecord)).all())
 
     return counts
 

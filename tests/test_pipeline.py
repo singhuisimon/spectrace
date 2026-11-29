@@ -5,7 +5,11 @@ from sqlmodel import Session, select
 
 from backend.app import models, pipeline
 from backend.app.db import get_engine, reset_database
-from backend.app.trace.inconsistency import detect_inconsistencies
+from backend.app.trace.inconsistency import (
+    detect_inconsistencies,
+    extract_quantities,
+    join_values,
+)
 from corpus.generator import generate
 from eval import run_eval
 
@@ -94,3 +98,15 @@ def test_inconsistency_rules_compare_quantities_of_linked_pairs(tmp_path):
     # "not_equal" reports any difference; "disjoint" lets a pair pass when one value is shared.
     assert flagged_pairs(tmp_path / "not_equal.db", "not_equal") == {different_value, extra_value}
     assert flagged_pairs(tmp_path / "disjoint.db", "disjoint") == {different_value}
+
+
+def test_quantities_keep_a_value_to_compare_and_a_text_to_show():
+    found = extract_quantities("Block above 2.5% or SGD 5,000, escalate after 3 working days, run at 2:00.")
+    assert found == {
+        "percentage": {2.5: "2.5%"},
+        "currency": {5000.0: "SGD 5,000"},
+        "days": {3.0: "3 days"},
+        "clock time": {"02:00": "02:00"},
+    }
+    assert join_values({5.0: "5%"}) == "5%"
+    assert join_values({120.0: "SGD 120", 50.0: "SGD 50", 100.0: "SGD 100"}) == "SGD 50, SGD 100 and SGD 120"

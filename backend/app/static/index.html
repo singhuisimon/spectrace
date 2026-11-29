@@ -75,6 +75,19 @@
 <script>
 const byId = (id) => document.getElementById(id);
 
+// Names shown to the reader. The API keeps the internal names on the left.
+const GAP_LABELS = {
+  implicit_link: "Suggested link",
+  inconsistency: "Inconsistency",
+  orphan_test: "Orphan test",
+  uncovered_requirement: "Uncovered requirement",
+  unlinked_test: "Unlinked test",
+};
+const gapLabel = (type) => GAP_LABELS[type] || type;
+
+// IDs of real requirements. An orphan test cites an ID that is not in here, so it gets no link.
+const knownRequirements = new Set();
+
 // A new element holding plain text. textContent never treats the text as HTML.
 function el(tag, text = "", className = "") {
   const node = document.createElement(tag);
@@ -143,20 +156,27 @@ function showSummary(summary) {
   const total = types.reduce((sum, [, count]) => sum + count, 0);
   byId("filter").append(new Option(`All types (${total})`, ""));
   for (const [type, count] of types) {
-    byId("filter").append(new Option(`${type} (${count})`, type));
+    byId("filter").append(new Option(`${gapLabel(type)} (${count})`, type));
   }
 }
 
+// A requirement ID that opens the detail view, or plain text when it is not a real requirement.
+function requirementLink(id) {
+  if (!knownRequirements.has(id)) return id;
+  const open = el("button", id, "link");
+  open.onclick = () => showRequirement(id);
+  return open;
+}
+
 function showCoverage(requirements) {
+  for (const req of requirements) knownRequirements.add(req.id);
   const tables = {};   // one table per object
   for (const req of requirements) {
     if (!tables[req.object_id]) {
       tables[req.object_id] = table(["Requirement", "Priority", "Status", "Links"]);
       byId("coverage").append(el("h3", req.object_id), tables[req.object_id]);
     }
-    const open = el("button", req.id, "link");
-    open.onclick = () => showRequirement(req.id);
-    tables[req.object_id].append(row([open, req.priority, badge(req.status), req.links]));
+    tables[req.object_id].append(row([requirementLink(req.id), req.priority, badge(req.status), req.links]));
   }
 }
 
@@ -186,17 +206,20 @@ async function showRequirement(id) {
   } else {
     const gaps = table(["Type", "Test case", "Detail"]);
     for (const gap of req.gaps) {
-      gaps.append(row([gap.gap_type, gap.test_case_id, gap.detail]));
+      gaps.append(row([gapLabel(gap.gap_type), gap.test_case_id, gap.detail]));
     }
     panel.append(gaps);
   }
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 async function showGaps() {
   const gaps = await getJson("/api/gaps?type=" + encodeURIComponent(byId("filter").value));
   const list = table(["Type", "Object", "Requirement", "Test case", "Detail"]);
   for (const gap of gaps) {
-    list.append(row([gap.gap_type, gap.object_id, gap.requirement_id, gap.test_case_id, gap.detail]));
+    list.append(row([
+      gapLabel(gap.gap_type), gap.object_id, requirementLink(gap.requirement_id), gap.test_case_id, gap.detail,
+    ]));
   }
   byId("gaps").replaceChildren(list);
 }

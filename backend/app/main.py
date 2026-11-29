@@ -140,9 +140,11 @@ def requirement_detail(requirement_id: str, db_path: DbPath):
 
 @app.get("/api/gaps")
 def gaps(db_path: DbPath, type: str = "", object: str = ""):
-    """All gap records. ?type= and ?object= narrow the list; empty means no filter."""
+    """All gap records, sorted. ?type= and ?object= narrow the list; empty means no filter."""
     with open_session(db_path) as session:
-        query = select(GapRecord)
+        query = select(GapRecord).order_by(
+            GapRecord.gap_type, GapRecord.object_id, GapRecord.requirement_id, GapRecord.test_case_id
+        )
         if type:
             query = query.where(GapRecord.gap_type == type)
         if object:

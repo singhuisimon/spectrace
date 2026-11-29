@@ -17,12 +17,12 @@ from sqlmodel import Session, select
 
 from backend.app.models import GapRecord, Requirement, TestStep, TraceLink
 
-NUMBER = r"(\d+(?:,\d{3})*(?:\.\d+)?)"   # 5   5,000   20.60
+NUMBER = r"(?P<value>\d+(?:,\d{3})*(?:\.\d+)?)"   # 5   5,000   20.60
 PATTERNS = {
     "percentage": re.compile(NUMBER + r"\s*%"),
-    "currency": re.compile(r"\b(?:SGD|USD|EUR|GBP|MYR)\s*" + NUMBER),
+    "currency": re.compile(r"\b(?P<code>SGD|USD|EUR|GBP|MYR)\s*" + NUMBER),
     "days": re.compile(NUMBER + r"\s+(?:working |calendar |business )?days?\b"),
-    "clock time": re.compile(r"\b(\d{1,2}:\d{2})\b"),
+    "clock time": re.compile(r"\b(?P<value>\d{1,2}:\d{2})\b"),
 }
 # How two sets of values of the same kind are compared:
 #   "not_equal"  report when the sets differ in any way
@@ -30,19 +30,36 @@ PATTERNS = {
 RULES = ["not_equal", "disjoint"]
 
 
-def extract_quantities(text: str) -> dict[str, set]:
-    """The values of each kind found in the text, e.g. {"percentage": {5.0}}."""
+def extract_quantities(text: str) -> dict[str, dict]:
+    """The quantities of each kind found in the text.
+
+    Each kind maps the value used for comparing to the text shown to a person,
+    e.g. {"percentage": {5.0: "5%"}, "currency": {5000.0: "SGD 5,000"}}.
+    """
     found = {}
     for kind, pattern in PATTERNS.items():
-        values = set()
-        for value in pattern.findall(text):
+        for match in pattern.finditer(text):
+            written = match.group("value")
             if kind == "clock time":
-                values.add(value.zfill(5))                  # "2:00" and "02:00" are the same time
+                value = shown = written.zfill(5)             # "2:00" and "02:00" are the same time
             else:
-                values.add(float(value.replace(",", "")))   # "5,000" and "5000.00" are the same amount
-        if values:
-            found[kind] = values
+                value = float(written.replace(",", ""))      # "5,000" and "5000.00" are the same amount
+                if kind == "percentage":
+                    shown = f"{written}%"
+                elif kind == "currency":
+                    shown = f"{match.group('code')} {written}"
+                else:
+                    shown = f"{written} day" if value == 1 else f"{written} days"
+            found.setdefault(kind, {})[value] = shown
     return found
+
+
+def join_values(shown: dict) -> str:
+    """The shown texts in order of value: "5%", "5% and 8%", "SGD 50, SGD 100 and SGD 120"."""
+    texts = [shown[value] for value in sorted(shown)]
+    if len(texts) == 1:
+        return texts[0]
+    return ", ".join(texts[:-1]) + " and " + texts[-1]
 
 
 def differs(spec_values: set, test_values: set, rule: str) -> bool:
@@ -65,9 +82,9 @@ def detect_inconsistencies(session: Session, rule: str = "not_equal") -> int:
         spec = extract_quantities(req.text)
         test = extract_quantities(" ".join(f"{step.action} {step.expected}" for step in steps))
         differences = [
-            f"{kind}: spec {sorted(spec[kind])}, test {sorted(test[kind])}"
+            f"{kind}: spec {join_values(spec[kind])}, test {join_values(test[kind])}"
             for kind in spec
-            if kind in test and differs(spec[kind], test[kind], rule)
+            if kind in test and differs(set(spec[kind]), set(test[kind]), rule)
         ]
         if differences:
             session.add(GapRecord(

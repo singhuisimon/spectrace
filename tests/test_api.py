@@ -74,7 +74,8 @@ def test_requirement_detail_shows_links_and_gaps(client):
 
 
 def test_gaps_can_be_filtered_by_type_and_object(client):
-    assert len(client.get("/api/gaps").json()) == 2
+    # Sorted by type first, so implicit_link comes before uncovered_requirement.
+    assert [gap["gap_type"] for gap in client.get("/api/gaps").json()] == ["implicit_link", "uncovered_requirement"]
     by_type = client.get("/api/gaps", params={"type": "implicit_link"}).json()
     assert [gap["requirement_id"] for gap in by_type] == ["REQ-2"]
     assert len(client.get("/api/gaps", params={"object": "OBJ-1"}).json()) == 2
