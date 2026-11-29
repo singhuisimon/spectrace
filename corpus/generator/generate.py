@@ -27,6 +27,8 @@ TEST_COLUMNS = [
     "Test Case Title", "Requirement ID(s)", "Step No", "Action", "Expected Result",
 ]
 GROUND_TRUTH_COLUMNS = ["defect_type", "object_id", "requirement_id", "test_case_id", "detail"]
+# How the requirements are laid out in the spec: a table, one paragraph each, or one sub-heading each.
+FORMATS = ["table", "paragraph", "sections"]
 
 
 def clean(text: str) -> str:
@@ -44,7 +46,10 @@ def cited_ids(case: dict) -> list[str]:
 
 
 def validate(data: dict, source: Path) -> None:
-    """Catch authoring mistakes early: `covers` must point at real requirements."""
+    """Catch authoring mistakes early: a known format, and `covers` must point at real requirements."""
+    spec_format = data["object"].get("format", "table")
+    if spec_format not in FORMATS:
+        raise ValueError(f"{source.name}: unknown format {spec_format!r}: use one of {FORMATS}")
     req_ids = {r["id"] for r in data["requirements"]}
     for case in all_cases(data):
         for req_id in case.get("covers", []):
@@ -75,7 +80,8 @@ def write_spec(data: dict, path: Path) -> None:
     doc.add_paragraph(clean(obj["overview"]))
 
     doc.add_heading("2. Functional Requirements", level=1)
-    if obj.get("format", "table") == "table":
+    spec_format = obj.get("format", "table")
+    if spec_format == "table":
         table = doc.add_table(rows=1, cols=3)
         table.style = "Table Grid"
         for cell, label in zip(table.rows[0].cells, ["Req ID", "Requirement", "Priority"]):
@@ -83,9 +89,14 @@ def write_spec(data: dict, path: Path) -> None:
         for req in data["requirements"]:
             cells = table.add_row().cells
             cells[0].text, cells[1].text, cells[2].text = req["id"], clean(req["text"]), req["priority"]
-    else:
+    elif spec_format == "paragraph":
         for req in data["requirements"]:
             doc.add_paragraph(f"{req['id']}: {clean(req['text'])} (Priority: {req['priority']})")
+    else:  # sections
+        for req in data["requirements"]:
+            doc.add_heading(req["id"], level=2)
+            doc.add_paragraph(clean(req["text"]))
+            doc.add_paragraph(f"Priority: {req['priority']}")
 
     doc.save(path)
 

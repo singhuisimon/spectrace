@@ -1,8 +1,14 @@
 """Extract the RICEFW object header and its requirements from a spec .docx.
 
-Requirements can appear in two layouts, and the parser handles both:
-  - a table row whose first cell is a requirement ID
-  - a paragraph that starts with a requirement ID, e.g. "REQ-WF001-01: text (Priority: Must)"
+Requirements can appear in three layouts, and the parser handles all of them:
+  - table:     a table row whose first cell is a requirement ID
+  - paragraph: a paragraph that starts with a requirement ID,
+               e.g. "REQ-WF001-01: text (Priority: Must)"
+  - sections:  a heading that contains a requirement ID, followed by one or
+               more paragraphs of text and a line "Priority: Must"
+
+A requirement ID that appears twice, or that has no text, is an error in the
+specification. The parser stops with a message naming the file and the ID.
 """
 from __future__ import annotations
 
@@ -14,7 +20,7 @@ from docx import Document
 
 REQ_ID = re.compile(r"REQ-[A-Z]+\d+-\d+")
 REQ_PARAGRAPH = re.compile(
-    r"^(REQ-[A-Z]+\d+-\d+)\s*[:–-]\s*(.+?)(?:\s*\(Priority:\s*(\w+)\))?\s*$"
+    r"^(REQ-[A-Z]+\d+-\d+)\s*[:–-]\s*(.*?)(?:\s*\(Priority:\s*(\w+)\))?\s*$"
 )
 HEADER_LABELS = {"Object ID", "Object Type", "Title"}
 
@@ -49,13 +55,34 @@ def parse_spec(path: Path) -> ParsedSpec:
                 priority = cells[2] if len(cells) > 2 else ""
                 requirements.append(ParsedRequirement(cells[0], cells[1], priority))
 
+    section = None  # sections layout: the requirement whose heading we are under
     for paragraph in doc.paragraphs:
-        match = REQ_PARAGRAPH.match(paragraph.text.strip())
-        if match:
-            requirements.append(ParsedRequirement(match[1], match[2], match[3] or ""))
+        text = paragraph.text.strip()
+        if paragraph.style.name.startswith("Heading"):
+            # A heading with a requirement ID starts a section; any other heading ends it.
+            match = REQ_ID.search(text)
+            section = ParsedRequirement(match[0], "") if match else None
+            if section:
+                requirements.append(section)
+        elif section:
+            if text.startswith("Priority:"):
+                section.priority = text.removeprefix("Priority:").strip()
+            else:
+                section.text = f"{section.text} {text}".strip()
+        else:
+            match = REQ_PARAGRAPH.match(text)
+            if match:
+                requirements.append(ParsedRequirement(match[1], match[2], match[3] or ""))
 
-    if "Object ID" not in header:
+    if not header.get("Object ID"):
         raise ValueError(f"{path.name}: no Object ID found in the header table")
+    seen = set()
+    for req in requirements:
+        if not req.text:
+            raise ValueError(f"{path.name}: requirement {req.id} has no text")
+        if req.id in seen:
+            raise ValueError(f"{path.name}: requirement {req.id} appears more than once")
+        seen.add(req.id)
 
     return ParsedSpec(
         object_id=header["Object ID"],

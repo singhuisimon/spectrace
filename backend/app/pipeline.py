@@ -56,8 +56,15 @@ def run(
             run_info.strategy, run_info.threshold, run_info.rule = strategy, threshold, rule
         session.add(run_info)
 
+        spec_of = {}  # requirement ID -> the spec file it came from
         for path in sorted((corpus_dir / "specs").glob("*.docx")):
             spec = parse_spec(path)
+            for req in spec.requirements:
+                if req.id in spec_of:
+                    raise ValueError(
+                        f"Requirement {req.id} appears in both {spec_of[req.id]} and {spec.source_file}"
+                    )
+                spec_of[req.id] = spec.source_file
             session.add(RicefwObject(
                 id=spec.object_id, type=spec.object_type, title=spec.title, source_file=spec.source_file,
             ))

@@ -3,7 +3,7 @@ object:
   type: Form
   title: Purchase Order Print Form
   process_area: Procure-to-Pay / Purchasing
-  format: table
+  format: sections       # each requirement is a sub-heading, then its text, then a Priority line
   overview: >
     When a purchase order is released it is issued to the supplier as a
     printed or emailed document. This form defines the layout and content of
