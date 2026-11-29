@@ -50,6 +50,16 @@ class TraceLink(SQLModel, table=True):
     score: float = 1.0
 
 
+class RunInfo(SQLModel, table=True):
+    """One row, written by the pipeline: how the data in this database was produced."""
+    id: int | None = Field(default=None, primary_key=True)
+    mode: str                                  # "id" or "semantic"
+    strategy: str = ""                         # the next three are only set in semantic mode
+    threshold: float | None = None
+    rule: str = ""
+    run_at: str                                # local time, e.g. 2026-01-31T14:05:00
+
+
 class GapRecord(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     gap_type: str    # uncovered_requirement | orphan_test | unlinked_test | implicit_link | inconsistency

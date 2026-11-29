@@ -8,6 +8,7 @@ Run from the repo root (after generating the corpus):
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 
 from sqlmodel import Session
@@ -16,6 +17,7 @@ from backend.app.db import DB_PATH, REPO_ROOT, reset_database
 from backend.app.models import (
     Requirement,
     RicefwObject,
+    RunInfo,
     TestCase,
     TestScenario,
     TestStep,
@@ -47,6 +49,12 @@ def run(
     counts = {"objects": 0, "requirements": 0, "test_cases": 0, "test_steps": 0}
 
     with Session(engine) as session:
+        # Record how this run was made, so the dashboard can say what it is showing.
+        run_info = RunInfo(mode=mode, run_at=datetime.now().isoformat(timespec="seconds"))
+        if mode == "semantic":
+            run_info.strategy, run_info.threshold, run_info.rule = strategy, threshold, rule
+        session.add(run_info)
+
         for path in sorted((corpus_dir / "specs").glob("*.docx")):
             spec = parse_spec(path)
             session.add(RicefwObject(

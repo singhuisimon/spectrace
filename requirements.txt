@@ -5,6 +5,7 @@ python-docx
 openpyxl
 pyyaml
 pytest
+httpx2                  # needed by FastAPI's TestClient (tests/test_api.py)
 ruff
 
 # Add these when you reach the phase that needs them (large downloads):

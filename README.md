@@ -21,7 +21,7 @@ python -m corpus.generator.generate   # YAML -> specs, test scripts, ground_trut
 python -m backend.app.pipeline        # parse -> SQLite -> ID links -> gap records
 python -m eval.run_eval               # precision and recall against the ground truth
 pytest                                # end-to-end check
-uvicorn backend.app.main:app --reload # API at http://127.0.0.1:8000/docs
+uvicorn backend.app.main:app --reload # dashboard at http://127.0.0.1:8000
 ```
 
 ## How it fits together

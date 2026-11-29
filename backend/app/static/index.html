@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpecTrace</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --text: #1c2430; --muted: #5b6675; --line: #dde2e8;
+    --cited: #17734a; --suggested: #9a5b00; --uncovered: #b83227;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181e; --panel: #1d232b; --text: #e6e9ee; --muted: #9aa5b3; --line: #2f3742;
+      --cited: #4cc38a; --suggested: #f0b354; --uncovered: #ff8a7a;
+    }
+  }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  h3 { margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-top: 16px; overflow-x: auto; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .tile { flex: 1 1 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+  .tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .columns { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) {
+    .columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+    #detail { position: sticky; top: 16px; }
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .badge { display: inline-block; padding: 0 8px; border: 1px solid; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+  .cited { color: var(--cited); }
+  .suggested { color: var(--suggested); border-style: dashed; }   /* dashed: a suggestion, not a citation */
+  .uncovered { color: var(--uncovered); }
+  button.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+  select { font: inherit; padding: 4px 8px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SpecTrace</h1>
+  <div id="run" class="muted"></div>
+
+  <div id="message" class="panel" hidden>
+    <h2>Run the pipeline first</h2>
+    <p id="message-detail" class="muted"></p>
+  </div>
+
+  <div id="content">
+    <div id="tiles" class="tiles"></div>
+
+    <div class="columns">
+      <section id="coverage" class="panel">
+        <h2>Coverage by object</h2>
+      </section>
+      <section id="detail" class="panel">
+        <h2>Requirement detail</h2>
+        <p class="muted">Select a requirement ID to see its text, linked test cases and gaps.</p>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Gaps</h2>
+      <label>Type <select id="filter"></select></label>
+      <div id="gaps"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const byId = (id) => document.getElementById(id);
+
+// A new element holding plain text. textContent never treats the text as HTML.
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+// A table row. Each cell is plain text or an element that is already built.
+function row(cells, cellTag = "td") {
+  const tr = document.createElement("tr");
+  for (const cell of cells) {
+    const td = document.createElement(cellTag);
+    td.append(cell);
+    tr.append(td);
+  }
+  return tr;
+}
+
+function table(headers) {
+  const node = document.createElement("table");
+  node.append(row(headers, "th"));
+  return node;
+}
+
+function badge(status) {
+  return el("span", status, "badge " + status);
+}
+
+// A cited link comes from an ID written in the test script. A semantic link is only a suggestion.
+function linkBadge(link) {
+  if (link.method === "id") return badge("cited");
+  return el("span", `suggested (similarity ${link.score.toFixed(2)})`, "badge suggested");
+}
+
+async function getJson(url) {
+  const response = await fetch(url);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.detail);
+  return body;
+}
+
+function showSummary(summary) {
+  const run = summary.run;
+  const settings = run.mode === "semantic"
+    ? `Semantic run: ${run.strategy}, ${run.threshold.toFixed(2)}, ${run.rule}`
+    : "ID run";
+  byId("run").textContent = `${settings} · ${run.run_at.replace("T", " ")}`;
+
+  const tiles = [
+    ["Objects", summary.objects],
+    ["Requirements", summary.requirements],
+    ["Test cases", summary.test_cases],
+    ["Cited links", summary.links_by_method.id || 0],
+    ["Suggested links", summary.links_by_method.semantic || 0],
+    ["Coverage, cited only", summary.coverage_cited_percent + "%"],
+    ["Coverage, including suggested", summary.coverage_with_suggested_percent + "%"],
+  ];
+  for (const [label, value] of tiles) {
+    const tile = el("div", "", "tile");
+    tile.append(el("b", value), el("span", label, "muted"));
+    byId("tiles").append(tile);
+  }
+
+  const types = Object.entries(summary.gaps_by_type);
+  const total = types.reduce((sum, [, count]) => sum + count, 0);
+  byId("filter").append(new Option(`All types (${total})`, ""));
+  for (const [type, count] of types) {
+    byId("filter").append(new Option(`${type} (${count})`, type));
+  }
+}
+
+function showCoverage(requirements) {
+  const tables = {};   // one table per object
+  for (const req of requirements) {
+    if (!tables[req.object_id]) {
+      tables[req.object_id] = table(["Requirement", "Priority", "Status", "Links"]);
+      byId("coverage").append(el("h3", req.object_id), tables[req.object_id]);
+    }
+    const open = el("button", req.id, "link");
+    open.onclick = () => showRequirement(req.id);
+    tables[req.object_id].append(row([open, req.priority, badge(req.status), req.links]));
+  }
+}
+
+async function showRequirement(id) {
+  const req = await getJson("/api/requirements/" + encodeURIComponent(id));
+  const heading = el("h2", req.id + " ");
+  heading.append(badge(req.status));
+  const panel = byId("detail");
+  panel.replaceChildren(
+    heading,
+    el("p", `${req.object_id} · Priority: ${req.priority}`, "muted"),
+    el("p", req.text),
+    el("h3", "Linked test cases"),
+  );
+  if (req.linked_test_cases.length === 0) {
+    panel.append(el("p", "None.", "muted"));
+  } else {
+    const links = table(["Test case", "Title", "Link"]);
+    for (const link of req.linked_test_cases) {
+      links.append(row([link.test_case_id, link.title, linkBadge(link)]));
+    }
+    panel.append(links);
+  }
+  panel.append(el("h3", "Gap records"));
+  if (req.gaps.length === 0) {
+    panel.append(el("p", "None.", "muted"));
+  } else {
+    const gaps = table(["Type", "Test case", "Detail"]);
+    for (const gap of req.gaps) {
+      gaps.append(row([gap.gap_type, gap.test_case_id, gap.detail]));
+    }
+    panel.append(gaps);
+  }
+}
+
+async function showGaps() {
+  const gaps = await getJson("/api/gaps?type=" + encodeURIComponent(byId("filter").value));
+  const list = table(["Type", "Object", "Requirement", "Test case", "Detail"]);
+  for (const gap of gaps) {
+    list.append(row([gap.gap_type, gap.object_id, gap.requirement_id, gap.test_case_id, gap.detail]));
+  }
+  byId("gaps").replaceChildren(list);
+}
+
+async function start() {
+  try {
+    showSummary(await getJson("/api/summary"));
+    showCoverage(await getJson("/api/requirements"));
+    await showGaps();
+    byId("filter").onchange = showGaps;
+  } catch (error) {
+    byId("content").hidden = true;
+    byId("message").hidden = false;
+    byId("message-detail").textContent = error.message;
+  }
+}
+
+start();
+</script>
+</body>
+</html>
