@@ -108,3 +108,10 @@ scenarios:
         steps:
           - action: Run the interface with a file that has one valid record and one record with too few columns.
             expected: The whole file is rejected, no supplier is created or updated, and the error log shows a file structure error.
+      - id: TC-INT001-07
+        title: User without authorisation cannot start the interface manually
+        covers: []
+        cites: []            # control: tests no listed requirement, so it must stay unlinked
+        steps:
+          - action: Log on as a user without the interface operator authorisation and try to start the interface manually.
+            expected: The system refuses to start the run with a missing authorisation message and no file is processed.

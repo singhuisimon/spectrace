@@ -11,6 +11,7 @@
 #   implicit link     -> a requirement in `covers` but missing from `cites`
 #   orphan test       -> an ID in `cites` that is not a real requirement
 #   inconsistency     -> declared with `inconsistent_with`
+#   control           -> covers: [] and cites: []; tests no requirement
 
 object:
   id: ENH-P2P-001
@@ -89,6 +90,13 @@ scenarios:
             expected: Purchase order and goods receipt are posted.
           - action: Post a supplier invoice for 2 units at SGD 120.00 per unit.
             expected: Invoice is posted without a payment block because the variance per item is within the SGD 50 absolute limit.
+      - id: TC-ENH001-07
+        title: Large invoice posts within the response time limit
+        covers: []
+        cites: []            # control: tests no listed requirement, so it must stay unlinked
+        steps:
+          - action: Post a supplier invoice with 500 items against a single purchase order.
+            expected: The posting completes within 10 seconds.
 
   - id: TS-ENH001-02
     title: Quantity variance and release

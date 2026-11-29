@@ -4,7 +4,8 @@ Run from the repo root:  pytest
 from sqlmodel import Session, select
 
 from backend.app import models, pipeline
-from backend.app.db import get_engine
+from backend.app.db import get_engine, reset_database
+from backend.app.trace.inconsistency import detect_inconsistencies
 from corpus.generator import generate
 from eval import run_eval
 
@@ -31,11 +32,11 @@ def test_semantic_mode_links_pairs_by_threshold(tmp_path):
     range a cosine similarity can take (-1 to 1), so the outcome is certain."""
     generate.main()
 
-    nothing = pipeline.run(db_path=tmp_path / "none.db", mode="semantic", threshold=1.1)
+    nothing = pipeline.run(db_path=tmp_path / "none.db", mode="semantic", threshold=1.1, strategy="all")
     assert nothing["semantic_links"] == 0
 
     db_path = tmp_path / "all.db"
-    everything = pipeline.run(db_path=db_path, mode="semantic", threshold=-1.1)
+    everything = pipeline.run(db_path=db_path, mode="semantic", threshold=-1.1, strategy="all")
     with Session(get_engine(db_path)) as session:
         requirements = session.exec(select(models.Requirement)).all()
         cases = session.exec(select(models.TestCase)).all()
@@ -66,3 +67,30 @@ def test_best_unlinked_only_links_cases_that_cite_nothing(tmp_path):
     # One semantic link for each test case that cites nothing, and none for any other test case.
     assert counts["semantic_links"] == len(citing_nothing)
     assert {link.test_case_id for link in semantic_links} == citing_nothing
+
+
+def flagged_pairs(db_path, rule):
+    """Run the inconsistency rules on three hand-made linked pairs (no corpus involved)."""
+    pairs = [
+        # requirement text, test step expected result
+        ("Escalate after 3 working days.", "Escalated after 5 working days."),             # different value
+        ("Block when the variance exceeds 5%.", "Free at 5% variance, blocked at 8%."),    # shared value plus an extra one
+        ("Block when the variance exceeds 5%.", "The invoice for SGD 200 is blocked."),    # different kinds
+    ]
+    with Session(reset_database(db_path)) as session:
+        for number, (requirement_text, expected) in enumerate(pairs, start=1):
+            session.add(models.Requirement(id=f"REQ-{number}", object_id="OBJ", text=requirement_text))
+            session.add(models.TestStep(test_case_id=f"TC-{number}", step_no=1, action="Run the step.", expected=expected))
+            session.add(models.TraceLink(requirement_id=f"REQ-{number}", test_case_id=f"TC-{number}", method="id"))
+        session.commit()
+        detect_inconsistencies(session, rule)
+        gaps = session.exec(select(models.GapRecord)).all()
+        return {(gap.gap_type, gap.requirement_id, gap.test_case_id) for gap in gaps}
+
+
+def test_inconsistency_rules_compare_quantities_of_linked_pairs(tmp_path):
+    different_value = ("inconsistency", "REQ-1", "TC-1")
+    extra_value = ("inconsistency", "REQ-2", "TC-2")
+    # "not_equal" reports any difference; "disjoint" lets a pair pass when one value is shared.
+    assert flagged_pairs(tmp_path / "not_equal.db", "not_equal") == {different_value, extra_value}
+    assert flagged_pairs(tmp_path / "disjoint.db", "disjoint") == {different_value}

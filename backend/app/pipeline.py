@@ -2,8 +2,8 @@
 
 Run from the repo root (after generating the corpus):
     python -m backend.app.pipeline                                  # ID links only (baseline)
-    python -m backend.app.pipeline --mode semantic --threshold 0.5  # ID links, then semantic links
-    python -m backend.app.pipeline --mode semantic --strategy best_per_case   # see STRATEGIES below
+    python -m backend.app.pipeline --mode semantic                  # ID links, semantic links, inconsistencies
+    python -m backend.app.pipeline --mode semantic --threshold 0.5 --strategy all --rule disjoint
 """
 from __future__ import annotations
 
@@ -23,16 +23,21 @@ from backend.app.models import (
 from backend.app.parsing.spec_docx import parse_spec
 from backend.app.parsing.tests_xlsx import parse_test_script
 from backend.app.trace.id_link import build_id_links, detect_gaps
+from backend.app.trace.inconsistency import RULES, detect_inconsistencies
 
 CORPUS_OUTPUT = REPO_ROOT / "corpus" / "output"
-DEFAULT_THRESHOLD = 0.5  # placeholder, not tuned: choose one from eval/show_scores.py
 # Which pairs semantic mode may link (explained in semantic_link.build_semantic_links).
 STRATEGIES = ["all", "best_per_case", "best_unlinked"]
+# Semantic mode defaults, chosen by the author from eval/sweep_threshold.py.
+DEFAULT_THRESHOLD = 0.60
+DEFAULT_STRATEGY = "best_unlinked"
+DEFAULT_RULE = "disjoint"  # chosen by the author from the two in inconsistency.RULES
 
 
 def run(
     corpus_dir: Path = CORPUS_OUTPUT, db_path: Path = DB_PATH,
-    mode: str = "id", threshold: float = DEFAULT_THRESHOLD, strategy: str = "all",
+    mode: str = "id", threshold: float = DEFAULT_THRESHOLD, strategy: str = DEFAULT_STRATEGY,
+    rule: str = DEFAULT_RULE,
 ) -> dict:
     if mode not in ("id", "semantic"):
         raise ValueError(f"Unknown mode {mode!r}: use 'id' or 'semantic'")
@@ -74,6 +79,7 @@ def run(
             # Imported here so that id mode never loads the embedding model.
             from backend.app.trace.semantic_link import build_semantic_links
             counts["semantic_links"] = build_semantic_links(session, threshold, strategy)
+            counts["inconsistencies"] = detect_inconsistencies(session, rule)
         counts["gap_records"] = detect_gaps(session)
 
     return counts
@@ -83,8 +89,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["id", "semantic"], default="id")
     parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
-    parser.add_argument("--strategy", choices=STRATEGIES, default="all")
+    parser.add_argument("--strategy", choices=STRATEGIES, default=DEFAULT_STRATEGY)
+    parser.add_argument("--rule", choices=RULES, default=DEFAULT_RULE)
     args = parser.parse_args()
-    for name, value in run(mode=args.mode, threshold=args.threshold, strategy=args.strategy).items():
+    counts = run(mode=args.mode, threshold=args.threshold, strategy=args.strategy, rule=args.rule)
+    for name, value in counts.items():
         print(f"{name:>14}: {value}")
     print(f"Database written to {DB_PATH}")

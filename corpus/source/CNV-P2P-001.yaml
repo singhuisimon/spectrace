@@ -94,3 +94,10 @@ scenarios:
         steps:
           - action: Display a converted purchase order that was fully approved in the legacy system.
             expected: The purchase order is shown as released and no new approval work item is created.
+      - id: TC-CNV001-07
+        title: Load log is archived after the conversion run
+        covers: []
+        cites: []            # control: tests no listed requirement, so it must stay unlinked
+        steps:
+          - action: Run the log archiving job after the conversion has completed and open the archive folder.
+            expected: The load log of the conversion run is stored in the archive with a retention period of 12 months.

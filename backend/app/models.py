@@ -52,7 +52,7 @@ class TraceLink(SQLModel, table=True):
 
 class GapRecord(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    gap_type: str                              # uncovered_requirement | orphan_test | unlinked_test
+    gap_type: str    # uncovered_requirement | orphan_test | unlinked_test | implicit_link | inconsistency
     object_id: str = ""
     requirement_id: str = ""
     test_case_id: str = ""
